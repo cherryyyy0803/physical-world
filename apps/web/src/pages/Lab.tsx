@@ -9,6 +9,7 @@ import type {
   ExperimentSnapshot,
   JudgeResponse,
   ParamValues,
+  PartnerFeature,
   RunState,
   TaskPublic,
 } from '@pw/contracts';
@@ -49,9 +50,19 @@ const SUGGESTIONS = [
     action: '点击重力卡片里的「月球 1.6」，欣赏星空月球实景并重新开始！',
   },
   {
-    title: '条条大路落同一点',
-    question: '能否同时改变飞行高度 h 和飞机速度 v₀，让物资落在几乎相同的位置？',
-    action: '勾选「对比上次轨迹」，拖动飞机升到更高后再调整速度试试看。',
+    title: '落地速度方向',
+    question: '落地速度方向与水平夹角怎么随高度和初速度变化？',
+    action: '观察落地速度矢量，比较不同参数下的方向。',
+  },
+  {
+    title: '轨迹为什么是抛物线',
+    question: '平抛运动的轨迹方程是什么？为什么是抛物线？',
+    action: '记录不同时刻的位置，把轨迹曲线和方程对上。',
+  },
+  {
+    title: '月球同落点',
+    question: '在月球上要落到同一 30 m 点，初速度要比地球大还是小？',
+    action: '切换月球重力，调整初速度，观察落点变化。',
   },
 ];
 
@@ -96,6 +107,8 @@ export default function Lab({
     content: string;
     display: string;
     seq: number;
+    skipCommand?: boolean;
+    feature?: PartnerFeature;
   } | null>(null);
   const [suggestIdx, setSuggestIdx] = useState(0);
 
@@ -104,6 +117,8 @@ export default function Lab({
   const [challengeLoading, setChallengeLoading] = useState(false);
   const [verify, setVerify] = useState<ChallengeVerifyResponse | null>(null);
   const [doneChallenges, setDoneChallenges] = useState<string[]>([]);
+  const [seenChallenges, setSeenChallenges] = useState<string[]>([]);
+  const [challengeStarted, setChallengeStarted] = useState(false);
 
   const tRef = useRef(0);
   const paramsRef = useRef(params);
@@ -207,8 +222,18 @@ export default function Lab({
     } else if (type === 'resume') {
       setRunState('running');
     } else {
+      const init: ParamValues = {};
+      for (const spec of specs) init[spec.key] = spec.default;
+      setParams(init);
+      setGhostPoints(null);
+      setChallenge(null);
+      setSeenChallenges([]);
+      setChallengeLoading(false);
       setTime(0);
       setRunState('idle');
+      setChallengeStarted(false);
+      setVerify(null);
+      setOpenPanel(null);
     }
   };
 
@@ -244,17 +269,46 @@ export default function Lab({
     }
   }, []);
 
-  const loadChallenge = async () => {
+  const loadChallenge = async (excludeCurrent = false) => {
     setChallengeLoading(true);
     setVerify(null);
+    setChallengeStarted(false);
     try {
-      const c = await generateChallenge(doneChallenges);
+      const excluded = [
+        ...new Set([
+          ...doneChallenges,
+          ...seenChallenges,
+          ...(excludeCurrent && challenge ? [challenge.id] : []),
+        ]),
+      ];
+      const c = await generateChallenge(excluded, excludeCurrent ? challenge?.id : undefined);
       setChallenge(c);
+      setSeenChallenges((prev) => (prev.includes(c.id) ? prev : [...prev, c.id]));
     } catch {
       setChallenge(null);
     } finally {
       setChallengeLoading(false);
     }
+  };
+
+const startChallenge = () => {
+    if (!challenge) return;
+    const fixedOps: ControlOp[] = [];
+    const next: ParamValues = { ...params };
+    for (const [key, value] of Object.entries(challenge.fixed)) {
+      if (typeof value !== 'number') continue;
+      const spec = specs.find((s) => s.key === key);
+      const clamped = spec ? Math.min(spec.max, Math.max(spec.min, value)) : value;
+      next[key] = clamped;
+      fixedOps.push({ type: 'setParam', key, value: clamped });
+    }
+    setParams(next);
+    if (fixedOps.length > 0) pushOps(fixedOps);
+    setTime(0);
+    setRunState('idle');
+    setVerify(null);
+    setChallengeStarted(true);
+    setOpenPanel('challenge');
   };
 
   const togglePanel = (key: Exclude<PanelKey, null>) => {
@@ -271,8 +325,11 @@ export default function Lab({
     try {
       const res = await verifyChallengeRequest(challenge, snapshot.params);
       setVerify(res);
-      if (res.pass && !doneChallenges.includes(challenge.id)) {
-        setDoneChallenges((prev) => [...prev, challenge.id]);
+      if (res.pass) {
+        setChallengeStarted(false);
+        if (!doneChallenges.includes(challenge.id)) {
+          setDoneChallenges((prev) => [...prev, challenge.id]);
+        }
       }
     } catch (e) {
       setVerify({
@@ -455,6 +512,7 @@ export default function Lab({
                                 seq: (prev?.seq ?? 0) + 1,
                                 content: `我在「${task.title}」这个任务上卡住了，请给我一条可以直接动手试的提示，先不要告诉我答案。`,
                                 display: `我在「${task.title}」上卡住了，给我点提示`,
+                                skipCommand: true,
                               }));
                             }}
                           >
@@ -512,13 +570,6 @@ export default function Lab({
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button
-                        className="pw-btn pw-btn-launch pw-btn-sm"
-                        style={{ width: 'auto', height: 32 }}
-                        onClick={() => void submitChallenge()}
-                      >
-                        提交验证
-                      </button>
-                      <button
                         className="pw-btn pw-btn-sm"
                         onClick={() => {
                           setOpenPanel('chat');
@@ -526,14 +577,34 @@ export default function Lab({
                             seq: (prev?.seq ?? 0) + 1,
                             content: `我在做「${challenge.title}」这个挑战：${challenge.goal}。别告诉我答案，给我一个思路方向。`,
                             display: `挑战「${challenge.title}」该往哪个方向想？`,
+                            skipCommand: true,
+                            feature: 'challenge',
                           }));
                         }}
                       >
                         问思路
                       </button>
-                      <button className="pw-btn pw-btn-sm" onClick={() => void loadChallenge()}>
+                      <button className="pw-btn pw-btn-sm" onClick={() => void loadChallenge(true)} disabled={challengeLoading}>
                         换一题
                       </button>
+                      {challengeStarted ? (
+                        <button
+                          className="pw-btn pw-btn-launch pw-btn-sm"
+                          style={{ width: 'auto', height: 32 }}
+                          onClick={() => void submitChallenge()}
+                        >
+                          提交验证
+                        </button>
+                      ) : (
+                        <button
+                          className="pw-btn pw-btn-launch pw-btn-sm"
+                          style={{ width: 'auto', height: 32 }}
+                          onClick={startChallenge}
+                          disabled={challengeLoading}
+                        >
+                          开始挑战
+                        </button>
+                      )}
                     </div>
                     {verify && (
                       <div className={`pw-challenge-fb ${verify.pass ? 'ok' : 'fail'}`}>
@@ -564,17 +635,32 @@ export default function Lab({
                 <p style={{ fontSize: 12, color: 'var(--muted)' }}>{currentSug.action}</p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button
-                    className="pw-btn pw-btn-launch pw-btn-sm"
-                    style={{ width: 'auto', height: 32 }}
-                    onClick={() => setOpenPanel(null)}
+                    className="pw-btn pw-btn-sm"
+                    onClick={() => {
+                      setOpenPanel('chat');
+                      setAutoPrompt((prev) => ({
+                        seq: (prev?.seq ?? 0) + 1,
+                        content: `我在探索「${currentSug.title}」：${currentSug.question}。别直接告诉我答案，给我一个能动手验证的思路。`,
+                        display: `「${currentSug.title}」可以从哪里入手？`,
+                        skipCommand: true,
+                        feature: 'suggest',
+                      }));
+                    }}
                   >
-                    去试试
+                    问思路
                   </button>
                   <button
                     className="pw-btn pw-btn-sm"
                     onClick={() => setSuggestIdx((i) => (i + 1) % SUGGESTIONS.length)}
                   >
-                    换一个
+                    换一题
+                  </button>
+                  <button
+                    className="pw-btn pw-btn-launch pw-btn-sm"
+                    style={{ width: 'auto', height: 32 }}
+                    onClick={() => setOpenPanel(null)}
+                  >
+                    去试试
                   </button>
                 </div>
               </div>
@@ -683,11 +769,13 @@ export default function Lab({
           accentColor={theme.accent}
           ghostPoints={ghostPoints}
           showGhost={showGhost}
+          hideAssist={challengeStarted}
           onDragHeight={(nextH) => changeParam('h', nextH)}
           minH={5}
           maxH={70}
         />
 
+        {!challengeStarted && (
         <div className="stage-hud-readouts">
           <div className="hud-pill">
             <span>时间 t</span>
@@ -696,22 +784,22 @@ export default function Lab({
           </div>
           <div className="hud-pill">
             <span>水平 x</span>
-            <b>{curX.toFixed(1)}</b>
+            <b>{curX.toFixed(2)}</b>
             <span>m</span>
           </div>
           <div className="hud-pill">
             <span>高度 y</span>
-            <b>{curY.toFixed(1)}</b>
+            <b>{curY.toFixed(2)}</b>
             <span>m</span>
           </div>
           <div className="hud-pill">
             <span>速度 v</span>
-            <b>{curV.toFixed(1)}</b>
+            <b>{curV.toFixed(2)}</b>
             <span>m/s</span>
           </div>
           <div className="hud-pill accent">
             <span>射程 L</span>
-            <b>{result.range.toFixed(1)}</b>
+            <b>{result.range.toFixed(2)}</b>
             <span>m</span>
           </div>
           <div className="hud-pill accent">
@@ -720,6 +808,7 @@ export default function Lab({
             <span>s</span>
           </div>
         </div>
+        )}
 
         <div className="stage-hud-right">
           <label className="stage-toggle-pill">

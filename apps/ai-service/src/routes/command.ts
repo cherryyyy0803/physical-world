@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { CommandRequest } from '@pw/contracts';
-import { parseCommand } from '../ai/command';
+import { parseCommandWithLlm } from '../ai/command';
 
 /** 幂等表：同一 requestId 60 秒内只执行一次（PRD §6） */
 const IDEMPOTENT_TTL = 60_000;
@@ -21,7 +21,7 @@ export default async function commandRoutes(app: FastifyInstance) {
       if (hit && Date.now() - hit.at < IDEMPOTENT_TTL) return hit.body;
     }
 
-    const result = parseCommand(body);
+    const result = await parseCommandWithLlm(body);
     app.log.info(
       { text: body.text, ok: result.ok, ops: result.ops, source: result.source },
       'command',

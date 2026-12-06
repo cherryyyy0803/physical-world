@@ -80,6 +80,8 @@ export interface CommandRequest {
    * 此时服务端直接放行，不再二次确认。
    */
   confirmed?: boolean;
+  /** 最近对话，供模型解析“5”“就按你说的”等上下文省略指令 */
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 
 export interface CommandResponse {

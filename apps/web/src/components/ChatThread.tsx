@@ -27,7 +27,14 @@ interface Props {
   getSnapshot?: () => ExperimentSnapshot | undefined;
   onOps?: (ops: ControlOp[], reply: string) => void;
   /** 点击菜单后自动发起的一轮问答 */
-  autoPrompt?: { content: string; display: string; tag?: string; seq: number } | null;
+  autoPrompt?: {
+    content: string;
+    display: string;
+    tag?: string;
+    seq: number;
+    skipCommand?: boolean;
+    feature?: PartnerFeature;
+  } | null;
   /** 1v1 轻松生活化模式（隐藏难度条，使用日常开场与大头像欢迎态） */
   casualMode?: boolean;
   /** 实验聊天栏单行快捷提问 */
@@ -57,9 +64,12 @@ function ChatThread({
   const [items, setItems] = useState<ChatItem[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ ops: ControlOp[]; reply: string; text: string } | null>(
-    null,
-  );
+  const [pending, setPending] = useState<{
+    ops: ControlOp[];
+    reply: string;
+    text: string;
+    history: Array<{ role: 'user' | 'assistant'; content: string }>;
+  } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const lastAutoSeq = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -74,7 +84,11 @@ function ChatThread({
     if (el) el.scrollTop = el.scrollHeight;
   }, [items, busy]);
 
-  const ask = async (text: string, display?: string) => {
+  const ask = async (
+    text: string,
+    display?: string,
+    options?: { skipCommand?: boolean; feature?: PartnerFeature },
+  ) => {
     if (busy) return;
     const before = itemsRef.current;
     const userItem: ChatItem = {
@@ -88,17 +102,22 @@ function ChatThread({
 
     /* 1. 实验模式下先尝试自然语言指令解析（不消耗模型额度） */
     const snapshot = getSnapshot?.();
-    if (snapshot) {
+    const commandHistory = before.slice(-8).map((message) => ({
+      role: message.role,
+      content: message.source ?? message.content,
+    }));
+    if (snapshot && !options?.skipCommand) {
       try {
         const res = await parseCommandRequest({
           experimentId: snapshot.experimentId,
           text,
           snapshot,
           requestId: crypto.randomUUID(),
+          history: commandHistory,
         });
 
         if (res.needConfirm && res.ops.length > 0) {
-          setPending({ ops: res.ops, reply: res.reply, text });
+          setPending({ ops: res.ops, reply: res.reply, text, history: commandHistory });
           setItems((prev) => [...prev, { role: 'assistant', content: res.reply }]);
           setBusy(false);
           return;
@@ -111,7 +130,12 @@ function ChatThread({
           return;
         }
 
-        if (res.rejected && res.rejected.reason !== '属于提问，不是可执行指令') {
+        if (
+          res.rejected &&
+          ['参数超出合法范围', '指令含糊，缺少具体参数和数值', '调参指令不完整', '重复开始'].includes(
+            res.rejected.reason,
+          )
+        ) {
           setItems((prev) => [...prev, { role: 'assistant', content: res.reply }]);
           setBusy(false);
           return;
@@ -122,14 +146,14 @@ function ChatThread({
     }
 
     /* 2. 走真实流式聊天接口 */
-    await runChat([...before, userItem]);
+    await runChat([...before, userItem], options?.feature);
   };
 
-  const runChat = async (history: ChatItem[]) => {
+  const runChat = async (history: ChatItem[], featureOverride?: PartnerFeature) => {
     const body = {
       characterId: character.id,
       level,
-      feature,
+      feature: featureOverride ?? feature,
       messages: history.map((m) => ({ role: m.role, content: m.content })),
       context: {
         snapshot: getSnapshot?.(),
@@ -181,7 +205,10 @@ function ChatThread({
   useEffect(() => {
     if (!autoPrompt || autoPrompt.seq === lastAutoSeq.current) return;
     lastAutoSeq.current = autoPrompt.seq;
-    void ask(autoPrompt.content, autoPrompt.display);
+    void ask(autoPrompt.content, autoPrompt.display, {
+      skipCommand: autoPrompt.skipCommand,
+      feature: autoPrompt.feature,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPrompt?.seq]);
 
@@ -194,9 +221,10 @@ function ChatThread({
       const res = await parseCommandRequest({
         experimentId: snapshot.experimentId,
         text: pending.text,
-        snapshot,
-        requestId: crypto.randomUUID(),
-        confirmed: true,
+          snapshot,
+          requestId: crypto.randomUUID(),
+          confirmed: true,
+          history: pending.history,
       });
       if (res.ok && res.ops.length > 0) {
         onOps?.(res.ops, res.reply);
