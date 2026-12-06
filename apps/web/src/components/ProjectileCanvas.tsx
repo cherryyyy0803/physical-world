@@ -11,6 +11,7 @@ interface Props {
   accentColor?: string;
   ghostPoints?: ProjectileSample[] | null;
   showGhost?: boolean;
+  hideAssist?: boolean;
   onDragHeight?: (nextH: number) => void;
   minH?: number;
   maxH?: number;
@@ -227,6 +228,7 @@ export default function ProjectileCanvas(props: Props) {
           accentColor = '#F2785C',
           ghostPoints,
           showGhost = true,
+          hideAssist = false,
         } = propsRef.current;
         const m = getMetrics();
         const { w, ch, padL, groundY, maxX, toX, toY, L } = m;
@@ -318,21 +320,23 @@ export default function ProjectileCanvas(props: Props) {
         ctx.fillText(`h=${Math.round(h)}m`, 44, (flightY + groundY) / 2 + 4);
 
         // 4. 地面预判着陆靶环
-        const targetX = toX(L);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.ellipse(targetX, groundY + 2, 18, 5, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(242, 120, 92, 0.48)';
-        ctx.beginPath();
-        ctx.ellipse(targetX, groundY + 2, 7, 2.4, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        if (!hideAssist) {
+          const targetX = toX(L);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(targetX, groundY + 2, 18, 5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(242, 120, 92, 0.48)';
+          ctx.beginPath();
+          ctx.ellipse(targetX, groundY + 2, 7, 2.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         // 5. 上一次对比轨迹
-        if (showGhost && ghostPoints && ghostPoints.length > 1) {
+        if (!hideAssist && showGhost && ghostPoints && ghostPoints.length > 1) {
           ctx.save();
           ctx.strokeStyle = isMoon ? 'rgba(255, 255, 255, 0.36)' : 'rgba(35, 45, 54, 0.25)';
           ctx.lineWidth = 2.2;
@@ -349,19 +353,21 @@ export default function ProjectileCanvas(props: Props) {
         }
 
         // 6. 理论抛物线预判虚线
-        ctx.save();
-        ctx.strokeStyle = isMoon ? 'rgba(255, 224, 125, 0.48)' : 'rgba(242, 120, 92, 0.42)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 6]);
-        ctx.beginPath();
-        points.forEach((pt, idx) => {
-          const px = toX(pt.x);
-          const py = toY(pt.y);
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-        ctx.restore();
+        if (!hideAssist) {
+          ctx.save();
+          ctx.strokeStyle = isMoon ? 'rgba(255, 224, 125, 0.48)' : 'rgba(242, 120, 92, 0.42)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 6]);
+          ctx.beginPath();
+          points.forEach((pt, idx) => {
+            const px = toX(pt.x);
+            const py = toY(pt.y);
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
 
         // 7. 已飞行轨迹 + 频闪点
         if (cur.t > 0) {

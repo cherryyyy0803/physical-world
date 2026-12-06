@@ -49,10 +49,10 @@ export const judgeTask = (taskId: string, optionIndex: number) =>
     body: JSON.stringify({ taskId, optionIndex }),
   });
 
-export const generateChallenge = (doneChallengeIds: string[] = []) =>
+export const generateChallenge = (doneChallengeIds: string[] = [], currentChallengeId?: string) =>
   json<ChallengeSpec>('/challenge/generate', {
     method: 'POST',
-    body: JSON.stringify({ doneChallengeIds }),
+    body: JSON.stringify({ doneChallengeIds, currentChallengeId }),
   });
 
 export const verifyChallengeRequest = (challenge: ChallengeSpec, params: Record<string, number>) =>

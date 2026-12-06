@@ -31,7 +31,7 @@ export function verifyChallenge(req: ChallengeVerifyRequest): ChallengeVerifyRes
       return {
         pass: false,
         actual: Number.NaN,
-        message: `「${labelOf(key)}」是这一关的固定条件，不能改动（需要保持 ${fixedValue}${unitOf(key)}）。`,
+        message: `「${labelOf(key)}」是这一关的固定条件，不能改动（需要保持 ${fixedValue.toFixed(2)}${unitOf(key)}）。`,
       };
     }
   }
@@ -44,7 +44,7 @@ export function verifyChallenge(req: ChallengeVerifyRequest): ChallengeVerifyRes
     return {
       pass: true,
       actual,
-      message: `落点 ${round(actual, 2)}${unit}，落在 ${min}–${max}${unit} 之内，挑战完成。`,
+      message: `落点 ${actual.toFixed(2)}${unit}，落在 ${min.toFixed(2)}–${max.toFixed(2)}${unit} 之内，挑战完成。`,
     };
   }
 
@@ -53,7 +53,7 @@ export function verifyChallenge(req: ChallengeVerifyRequest): ChallengeVerifyRes
   return {
     pass: false,
     actual,
-    message: `落点 ${round(actual, 2)}${unit}，离目标区间 ${round(diff, 2)}${unit}，${direction}再试一次。`,
+    message: `落点 ${actual.toFixed(2)}${unit}，离目标区间 ${diff.toFixed(2)}${unit}，${direction}再试一次。`,
   };
 }
 
@@ -91,7 +91,7 @@ export function isChallengeSolvable(challenge: ChallengeSpec): {
   if (target.max < reachableMin || target.min > reachableMax) {
     return {
       ok: false,
-      reason: `目标落点 ${target.min}–${target.max}${target.unit} 在可调范围内无法达到（可达区间约 ${round(reachableMin, 1)}–${round(reachableMax, 1)}${target.unit}）`,
+      reason: `目标落点 ${target.min.toFixed(2)}–${target.max.toFixed(2)}${target.unit} 在可调范围内无法达到（可达区间约 ${reachableMin.toFixed(2)}–${reachableMax.toFixed(2)}${target.unit}）`,
     };
   }
   return { ok: true };

@@ -8,9 +8,9 @@ import { nextChallenge } from '../content-private/challenges';
  * 判定必须用物理引擎真算，不能靠前端上报的结果——不然改一下 devtools 就通关了。
  */
 export default async function challengeRoutes(app: FastifyInstance) {
-  app.post<{ Body: { doneChallengeIds?: string[] } }>(
+  app.post<{ Body: { doneChallengeIds?: string[]; currentChallengeId?: string } }>(
     '/api/challenge/generate',
-    async (req) => nextChallenge(req.body?.doneChallengeIds ?? []),
+    async (req) => nextChallenge(req.body?.doneChallengeIds ?? [], req.body?.currentChallengeId),
   );
 
   app.post<{ Body: ChallengeVerifyRequest }>('/api/challenge/verify', async (req, reply) => {
