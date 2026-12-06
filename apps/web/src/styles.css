@@ -1472,21 +1472,25 @@ button {
 
 /* 底部控制条 */
 .control-dock {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
-  align-items: stretch;
+  display: block;
 }
 
 .play-cluster {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: stretch;
   gap: 8px;
   padding: 12px 14px;
   border-radius: 22px;
   background: var(--surface-soft);
   border: 1.5px solid var(--line);
+  width: 150px;
+  box-sizing: border-box;
+}
+
+.play-cluster .pw-btn {
+  width: 100%;
 }
 
 .pw-btn {
@@ -1545,8 +1549,9 @@ button {
 
 .params-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 150px;
   gap: 12px;
+  width: 100%;
 }
 
 .param-box {
@@ -2659,6 +2664,7 @@ button {
   .play-cluster {
     flex-direction: row;
     justify-content: flex-start;
+    width: 100%;
   }
 }
 

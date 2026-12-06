@@ -735,28 +735,6 @@ export default function Lab({
 
       {/* 底部控制区：等大「开始/重置」+ 滑块/键盘双输入参数 */}
       <section className="control-dock">
-        <div className="play-cluster">
-          {runState === 'running' ? (
-            <button className="pw-btn pw-btn-launch" onClick={() => runControl('pause')}>
-              暂停
-            </button>
-          ) : runState === 'paused' ? (
-            <button className="pw-btn pw-btn-launch" onClick={() => runControl('resume')}>
-              继续
-            </button>
-          ) : (
-            <button className="pw-btn pw-btn-launch" onClick={() => runControl('start')}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                <polygon points="6,4 20,12 6,20" />
-              </svg>
-              <span>{runState === 'landed' ? '重新开始' : '开始'}</span>
-            </button>
-          )}
-          <button className="pw-btn pw-btn-reset-eq" onClick={() => runControl('reset')}>
-            重置
-          </button>
-        </div>
-
         <div className="params-strip">
           {specs.map((spec) => {
             const val = params[spec.key] ?? spec.default;
@@ -814,6 +792,28 @@ export default function Lab({
               </div>
             );
           })}
+
+          <div className="play-cluster">
+            {runState === 'running' ? (
+              <button className="pw-btn pw-btn-launch" onClick={() => runControl('pause')}>
+                暂停
+              </button>
+            ) : runState === 'paused' ? (
+              <button className="pw-btn pw-btn-launch" onClick={() => runControl('resume')}>
+                继续
+              </button>
+            ) : (
+              <button className="pw-btn pw-btn-launch" onClick={() => runControl('start')}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="6,4 20,12 6,20" />
+                </svg>
+                <span>{runState === 'landed' ? '重新开始' : '开始'}</span>
+              </button>
+            )}
+            <button className="pw-btn pw-btn-reset-eq" onClick={() => runControl('reset')}>
+              重置
+            </button>
+          </div>
         </div>
       </section>
 
