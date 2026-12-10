@@ -12,6 +12,9 @@ Thumbs.db
 .server.log
 .web.log
 coverage/
+.auto-deploy/
+*.private
+.codeartsdoer/skills/
 .idea/
 .vscode/*
 !.vscode/extensions.json

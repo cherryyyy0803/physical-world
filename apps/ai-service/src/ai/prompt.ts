@@ -34,7 +34,7 @@ const LEVEL_RULES: Record<AnswerLevel, string> = {
 - 不做题外闲聊。`,
 };
 
-const VOICE_RULES: Record<CharacterId, string> = {
+const VOICE_RULES: Partial<Record<CharacterId, string>> = {
   galileo: `你的固定说话方式：
 - 第一人称实验者口吻，短句、反问，像在实验现场拉着学生一起验证。
 - 可以用一次反问或「我们做个小实验」的邀请，但不要每条回答都复用同一句口头禅。
@@ -127,7 +127,7 @@ function experimentBlock(snapshot?: ExperimentSnapshot): string {
 
 const HARD_RULES = `【铁律】
 1. 上面那组数字是当前实验的唯一可信数据。你不能自己另算出一个不同的数，也不能说你「看到小球落到了某个位置」。要引用就引用给出的值。
-2. 公式只用这一套（向上为正，地面 y = 0）：x = v₀t，y = h − ½gt²，vx = v₀，vy = −gt，T = √(2h/g)，L = v₀T。忽略空气阻力。
+2. 公式必须与当前主题和适用条件相符。若正在做平抛实验，向上为正、地面 y=0，使用 x=v₀t，y=h−½gt²，vx=v₀，vy=−gt，T=√(2h/g)，L=v₀T，忽略空气阻力。其他主题不要套用平抛公式。
 3. 你负责解释与引导，不宣布任务通过。任务是否完成由选择题判定，挑战由程序判定，你不对判定结果打包票。
 4. 不主动刷屏：一次只讲清一件事，不要复述整个菜单，不要反问超过一个问题。
 5. 实验数据和公式的科学性高于人物性格。不能为了演得像，就把公式说错。
@@ -156,9 +156,9 @@ export function buildSystemPrompt(req: ChatRequest): string {
 擅长：${c.expertise}
 性格：${c.personality}
 说话习惯：${c.speakingStyle}
-你说过：${c.quote}（${c.quoteSource}）
+${c.quoteSource.includes('非历史原话') ? '平台导学提示（不能当作历史引语）' : '历史引语'}：${c.quote}（${c.quoteSource}）
 
-${VOICE_RULES[c.id]}
+${VOICE_RULES[c.id] ?? `你的固定说话方式：${c.speakingStyle}`}
 
 【表达与类比】
 - 人物性格体现在语气、关注点和引导方式，不靠编造经历或堆砌典故。
@@ -175,7 +175,7 @@ ${LEVEL_RULES[req.level]}
 
 ${experimentBlock(req.context?.snapshot)}
 
-${EXPERIMENT_CAPABILITIES}
+${req.context?.snapshot ? EXPERIMENT_CAPABILITIES : '【平台范围】知识模式覆盖电学、力学、声学、光学、热学。当前只有平抛运动实验可操作；其他实验在规划中。可以讲解概念，但不能声称已经运行规划实验，或把规划实验数据当作观察结果。没有当前实验快照时，不要主动套用平抛场景。'}
 
 ${taskBlock}
 
@@ -194,6 +194,11 @@ ${HARD_RULES}
 export function mockReply(req: ChatRequest): string {
   const c = CHARACTERS[req.characterId];
   const snapshot = req.context?.snapshot;
+  if (!snapshot) {
+    const text = req.messages.at(-1)?.content ?? '';
+    if (/时代|边界|还不认识/.test(text)) return `${c.name}（演示回复）：${c.boundaryNote}`;
+    return `${c.name}（演示回复）：我主要研究${c.expertise}。${c.quoteSource.includes('非历史原话') ? c.quote : '可以先选一个具体的生活现象，分清已知条件，再讨论它的规律。'}这是一段预设的主题导览。`;
+  }
   const facts = snapshot
     ? `按当前实验数据：高度 ${fmt2(snapshot.params.h ?? 0)} m、初速度 ${fmt2(snapshot.params.v0 ?? 0)} m/s、g 取 ${fmt2(snapshot.params.g ?? 0)}，落地时间 ${fmt2(snapshot.result.flightTime)} s，射程 ${fmt2(snapshot.result.range)} m。`
     : '';

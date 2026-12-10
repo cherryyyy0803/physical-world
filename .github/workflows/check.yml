@@ -1,0 +1,32 @@
+name: Validate deployment
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare demonstration configuration
+        run: cp .env.example .env
+      - name: Validate Compose
+        run: docker compose config --quiet
+      - name: Build and start (includes typecheck, tests, web build)
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Verify website and APIs through Nginx
+        run: node scripts/smoke.mjs http://127.0.0.1:8080 --web
+      - name: Show service logs
+        if: always()
+        run: docker compose logs --tail=100
+      - name: Stop services
+        if: always()
+        run: docker compose down

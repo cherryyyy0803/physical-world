@@ -13,12 +13,13 @@
     "dev:ai": "pnpm --filter @pw/ai-service dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "check": "pnpm typecheck && pnpm test && pnpm check:learning && pnpm check:catalog && pnpm build",
+    "check:learning": "pnpm --filter @pw/ai-service exec tsx ../../scripts/check-learning.mts",
+    "check:catalog": "pnpm --filter @pw/ai-service exec tsx ../../scripts/check-catalog.mts",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.3"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
   }
 }
