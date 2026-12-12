@@ -70,7 +70,7 @@ export const CHARACTER_THEMES: Record<CharacterId, CharacterTheme> = {
 };
 
 function scientistTheme(id: CharacterId, accent: string, soft: string, border: string, domainShort: string, mood: string, greeting: string): CharacterTheme {
-  return { portrait: `/assets/${id}.svg`, accent, hover: accent, soft, border, ink: accent, domainShort, hoverQuote: CHARACTERS[id].quote, mood, greeting, starters: ['你主要研究什么？', '给我一个生活中的例子', '你的时代还不认识什么？'] };
+  return { portrait: `/assets/${id}.png`, accent, hover: accent, soft, border, ink: accent, domainShort, hoverQuote: CHARACTERS[id].quote, mood, greeting, starters: ['你主要研究什么？', '给我一个生活中的例子', '你的时代还不认识什么？'] };
 }
 
 export interface SubjectTheme {
