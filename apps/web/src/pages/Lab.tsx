@@ -20,11 +20,16 @@ import {
   toProjectileParams,
   trajectory,
   type ProjectileSample,
+  type ProjectileParams,
 } from '@pw/physics-core';
 import ProjectileCanvas from '../components/ProjectileCanvas';
 import ChatThread from '../components/ChatThread';
+import LearningNotebook from '../components/LearningNotebook';
+import { CHALLENGE_STORIES } from '../learning/scenarios';
+import { isIdList, useLocalRecord } from '../learning/progress';
 import {
   generateChallenge,
+  getChallengeCatalog,
   getTasks,
   judgeTask,
   verifyChallengeRequest,
@@ -39,6 +44,7 @@ interface Props {
   doneTaskIds: string[];
   onMarkDone: (taskId: string) => void;
   onBack: () => void;
+  progressSaved: boolean;
 }
 
 type PanelKey = 'quest' | 'challenge' | 'suggest' | 'review' | 'chat' | null;
@@ -79,6 +85,7 @@ export default function Lab({
   doneTaskIds,
   onMarkDone,
   onBack,
+  progressSaved,
 }: Props) {
   const character = boot.characters[characterId];
   const theme = getCharacterTheme(characterId);
@@ -116,7 +123,12 @@ export default function Lab({
   const [challenge, setChallenge] = useState<ChallengeSpec | null>(null);
   const [challengeLoading, setChallengeLoading] = useState(false);
   const [verify, setVerify] = useState<ChallengeVerifyResponse | null>(null);
-  const [doneChallenges, setDoneChallenges] = useState<string[]>([]);
+  const [doneChallenges, setDoneChallenges, challengesSaved] = useLocalRecord<string[]>('pw:challenges:v1', [], isIdList);
+  const [challengeCatalog, setChallengeCatalog] = useState<ChallengeSpec[]>([]);
+  const [catalogError, setCatalogError] = useState('');
+  const [challengeError, setChallengeError] = useState('');
+  const [hintShown, setHintShown] = useState(false);
+  const [submittingChallenge, setSubmittingChallenge] = useState(false);
   const [seenChallenges, setSeenChallenges] = useState<string[]>([]);
   const [challengeStarted, setChallengeStarted] = useState(false);
 
@@ -139,12 +151,20 @@ export default function Lab({
       .catch(() => setTasks([]));
   }, [experimentId]);
 
+  const reloadChallengeCatalog = useCallback(async () => {
+    setCatalogError('');
+    try { setChallengeCatalog(await getChallengeCatalog()); }
+    catch { setCatalogError('关卡目录暂时无法加载，仍可尝试随机挑战。'); }
+  }, []);
+
+  useEffect(() => { void reloadChallengeCatalog(); }, [reloadChallengeCatalog]);
+
   /* 点击页面空白处关闭右上角弹层 */
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      if (!target.closest('.hud-popover') && !target.closest('.hud-icon-group')) {
+      if (!target.closest('.hud-popover') && !target.closest('.hud-icon-group') && !target.closest('.active-mission')) {
         setOpenPanel(null);
       }
     };
@@ -201,6 +221,7 @@ export default function Lab({
 
   const changeParam = (key: string, value: number) => {
     if (!Number.isFinite(value)) return;
+    if (challengeStarted && challenge && !challenge.editable.includes(key)) return;
     const spec = specs.find((s) => s.key === key);
     const maxCap = key === 'h' ? Math.min(spec?.max ?? 70, 70) : spec?.max ?? value;
     const clamped = spec ? Math.min(maxCap, Math.max(spec.min, value)) : value;
@@ -209,6 +230,7 @@ export default function Lab({
     pushOps([{ type: 'setParam', key, value: clamped }]);
     setTime(0);
     setRunState('idle');
+    setVerify(null);
   };
 
   const runControl = (type: 'start' | 'pause' | 'resume' | 'reset') => {
@@ -241,6 +263,11 @@ export default function Lab({
     const paramOps = ops.filter(
       (o): o is Extract<ControlOp, { type: 'setParam' }> => o.type === 'setParam',
     );
+    if (challengeStarted && challenge && paramOps.some((op) => !challenge.editable.includes(op.key))) {
+      setVerify({ pass: false, actual: Number.NaN, message: '本关只允许修改初速度；请退出挑战后再改变高度或重力。' });
+      return;
+    }
+    if (paramOps.length) setVerify(null);
     const rest = ops.filter((o) => o.type !== 'setParam');
 
     if (paramOps.length > 0) {
@@ -267,10 +294,12 @@ export default function Lab({
         setRunState('idle');
       }
     }
-  }, []);
+  }, [challengeStarted, challenge]);
 
   const loadChallenge = async (excludeCurrent = false) => {
     setChallengeLoading(true);
+    setChallengeError('');
+    setHintShown(false);
     setVerify(null);
     setChallengeStarted(false);
     try {
@@ -286,13 +315,33 @@ export default function Lab({
       setSeenChallenges((prev) => (prev.includes(c.id) ? prev : [...prev, c.id]));
     } catch {
       setChallenge(null);
+      setChallengeError('挑战暂时无法加载，请稍后重试。');
     } finally {
       setChallengeLoading(false);
     }
   };
 
-const startChallenge = () => {
-    if (!challenge) return;
+  const selectChallenge = (selected: ChallengeSpec) => {
+    if (runState === 'running' || submittingChallenge || challengeLoading) return;
+    setChallenge(selected);
+    setChallengeStarted(false);
+    setVerify(null);
+    setHintShown(false);
+    setOpenPanel('challenge');
+  };
+
+  const prepareExperiment = (next: ProjectileParams) => {
+    if (runState === 'running' || challengeStarted) return;
+    saveGhostIfMoved();
+    setParams({ ...next });
+    pushOps(Object.entries(next).map(([key, value]) => ({ type: 'setParam', key, value })));
+    setTime(0);
+    setRunState('idle');
+    setVerify(null);
+  };
+
+  const startChallenge = () => {
+    if (!challenge || runState === 'running') return;
     const fixedOps: ControlOp[] = [];
     const next: ParamValues = { ...params };
     for (const [key, value] of Object.entries(challenge.fixed)) {
@@ -321,7 +370,8 @@ const startChallenge = () => {
 
   const submitChallenge = async () => {
     const snapshot = getSnapshot();
-    if (!challenge || !snapshot) return;
+    if (!challenge || !snapshot || runState !== 'landed' || submittingChallenge) return;
+    setSubmittingChallenge(true);
     try {
       const res = await verifyChallengeRequest(challenge, snapshot.params);
       setVerify(res);
@@ -337,6 +387,8 @@ const startChallenge = () => {
         actual: Number.NaN,
         message: `判定接口没接上：${e instanceof Error ? e.message : '未知错误'}`,
       });
+    } finally {
+      setSubmittingChallenge(false);
     }
   };
 
@@ -367,6 +419,7 @@ const startChallenge = () => {
   const curY = Math.max(0, p.h - 0.5 * p.g * t * t);
   const curV = Math.hypot(p.v0, p.g * t);
   const doneCount = tasks.filter((x) => doneTaskIds.includes(x.id)).length;
+  const story = challenge ? CHALLENGE_STORIES[challenge.id] : undefined;
   const currentSug = SUGGESTIONS[suggestIdx] ?? {
     title: '换个角度看平抛',
     question: '试试同时改变初速度和高度，观察落地时间和射程。',
@@ -541,16 +594,21 @@ const startChallenge = () => {
           >
             <div className="hud-popover-pad">
               <div className="quest-pop-head">
-                <h3>挑战</h3>
+                <h3>情景挑战</h3>
                 <button className="close-circle" onClick={() => setOpenPanel(null)} aria-label="收起">
                   ×
                 </button>
               </div>
+              <p className="notebook-note">完成 {challengeCatalog.filter((item) => doneChallenges.includes(item.id)).length}/{challengeCatalog.length || 8} 关 · 自由选关，不替代基础任务</p>
+              {catalogError && <p className="notebook-note" role="alert">{catalogError}<button className="pw-text-btn" onClick={() => void reloadChallengeCatalog()}>重试加载关卡</button></p>}
+              {challengeCatalog.length > 0 && <div className="scenario-picker" aria-label="选择情景关卡">
+                {challengeCatalog.map((item, index) => <button key={item.id} aria-pressed={challenge?.id === item.id} disabled={runState === 'running' || submittingChallenge || challengeLoading} onClick={() => selectChallenge(item)}><span>{String(index + 1).padStart(2, '0')}</span><span>{CHALLENGE_STORIES[item.id]?.scene ?? item.title}<small>{CHALLENGE_STORIES[item.id]?.level ?? '探索'}</small></span><b>{doneChallenges.includes(item.id) ? '✓' : '→'}</b></button>)}
+              </div>}
               <div className="pw-info-card">
                 {challengeLoading && <p style={{ margin: 0 }}>正在生成挑战…</p>}
                 {!challengeLoading && !challenge && (
                   <p style={{ margin: 0 }}>
-                    挑战模板暂时没取到，请确认后端服务已启动。
+                    {challengeError || '选择一个关卡，或者试试随机挑战。'}
                     <button className="pw-text-btn" onClick={() => void loadChallenge()}>
                       重试
                     </button>
@@ -558,6 +616,7 @@ const startChallenge = () => {
                 )}
                 {!challengeLoading && challenge && (
                   <>
+                    {story && <><span className="scenario-level">{story.level} · {story.scene}</span><p className="scenario-story">{story.story}</p></>}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                       <h4 style={{ margin: 0 }}>{challenge.title}</h4>
                       {doneChallenges.includes(challenge.id) && (
@@ -565,10 +624,12 @@ const startChallenge = () => {
                       )}
                     </div>
                     <p>{challenge.goal}</p>
+                    <p className="scenario-target">目标区 {challenge.target.min}–{challenge.target.max}{challenge.target.unit} · 只调整水平初速度</p>
                     <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
                       固定条件：{challenge.fixedDesc}
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button className="pw-btn pw-btn-sm" onClick={() => setHintShown((prev) => !prev)}>{hintShown ? '收起提示' : '看一条提示'}</button>
                       <button
                         className="pw-btn pw-btn-sm"
                         onClick={() => {
@@ -584,7 +645,7 @@ const startChallenge = () => {
                       >
                         问思路
                       </button>
-                      <button className="pw-btn pw-btn-sm" onClick={() => void loadChallenge(true)} disabled={challengeLoading}>
+                      <button className="pw-btn pw-btn-sm" onClick={() => void loadChallenge(true)} disabled={challengeLoading || runState === 'running' || submittingChallenge}>
                         换一题
                       </button>
                       {challengeStarted ? (
@@ -592,20 +653,23 @@ const startChallenge = () => {
                           className="pw-btn pw-btn-launch pw-btn-sm"
                           style={{ width: 'auto', height: 32 }}
                           onClick={() => void submitChallenge()}
+                          disabled={runState !== 'landed' || submittingChallenge}
                         >
-                          提交验证
+                          {submittingChallenge ? '验证中…' : '提交验证'}
                         </button>
                       ) : (
                         <button
                           className="pw-btn pw-btn-launch pw-btn-sm"
                           style={{ width: 'auto', height: 32 }}
                           onClick={startChallenge}
-                          disabled={challengeLoading}
+                          disabled={challengeLoading || runState === 'running'}
                         >
                           开始挑战
                         </button>
                       )}
                     </div>
+                    {hintShown && story && <p className="scenario-hint">{story.hint}</p>}
+                    {challengeStarted && <p className="notebook-note">{runState === 'landed' ? '已落地，可以提交验证。' : '点击下方“开始”运行至落地后，再提交验证。'}<button className="pw-text-btn" onClick={() => { setChallengeStarted(false); setVerify(null); }}>退出挑战</button></p>}
                     {verify && (
                       <div className={`pw-challenge-fb ${verify.pass ? 'ok' : 'fail'}`}>
                         {verify.message}
@@ -702,14 +766,15 @@ const startChallenge = () => {
                         color: doneTaskIds.includes(tk.id) ? theme.ink : 'var(--muted)',
                       }}
                     >
-                      {doneTaskIds.includes(tk.id) ? '已掌握' : '待探索'}
+                      {doneTaskIds.includes(tk.id) ? '已通过' : '待探索'}
                     </span>
                   </div>
                 ))}
                 <div style={{ marginTop: 8, fontSize: 12, color: 'var(--ink-sub)' }}>
-                  独立挑战通过：<strong>{doneChallenges.length}</strong> 项
+                  挑战通过：<strong>{challengeCatalog.filter((item) => doneChallenges.includes(item.id)).length}</strong> 项
                 </div>
               </div>
+              <p className="notebook-note">{progressSaved && challengesSaved ? '任务与挑战进度保存在此浏览器，刷新后可继续；暂不支持跨设备同步。' : '浏览器存储不可用，当前进度可能在刷新后丢失。'}</p>
               <div className="pw-info-card">
                 <h4>平抛运动核心公式</h4>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, lineHeight: 1.85 }}>
@@ -758,6 +823,8 @@ const startChallenge = () => {
         </div>
       </header>
 
+      {challengeStarted && challenge && <div className="active-mission" role="status"><div><span className="notebook-eyebrow">正在挑战 / {story?.scene ?? challenge.title}</span><strong>{challenge.goal}</strong><span>高度 {challenge.fixed.h}m · g={challenge.fixed.g}m/s² · 目标区 {challenge.target.min}–{challenge.target.max}m</span></div><button className="pw-btn pw-btn-sm" onClick={() => setOpenPanel('challenge')}>查看挑战</button></div>}
+
       {/* 中央全景水粉画布 */}
       <section className="stage-wrap">
         <ProjectileCanvas
@@ -773,6 +840,7 @@ const startChallenge = () => {
           onDragHeight={(nextH) => changeParam('h', nextH)}
           minH={5}
           maxH={70}
+          challengeTarget={challengeStarted && challenge ? challenge.target : undefined}
         />
 
         {!challengeStarted && (
@@ -827,6 +895,7 @@ const startChallenge = () => {
         <div className="params-strip">
           {specs.map((spec) => {
             const val = params[spec.key] ?? spec.default;
+            const locked = challengeStarted && challenge && !challenge.editable.includes(spec.key);
             const maxCap = spec.key === 'h' ? Math.min(spec.max, 70) : spec.max;
             const label =
               spec.key === 'v0'
@@ -846,6 +915,8 @@ const startChallenge = () => {
                       max={maxCap}
                       step={spec.step}
                       value={val}
+                      disabled={Boolean(locked)}
+                      aria-label={spec.label}
                       onChange={(e) => changeParam(spec.key, Number(e.target.value))}
                     />
                     <span className="num-unit">{spec.unit}</span>
@@ -857,9 +928,11 @@ const startChallenge = () => {
                   max={maxCap}
                   step={spec.step}
                   value={val}
+                  disabled={Boolean(locked)}
+                  aria-label={`${spec.label}滑块`}
                   onChange={(e) => changeParam(spec.key, Number(e.target.value))}
                 />
-                {spec.key === 'g' ? (
+                {locked ? <div className="param-foot"><span>本关固定条件</span></div> : spec.key === 'g' ? (
                   <div className="param-foot">
                     <button type="button" className="mini-preset" onClick={() => changeParam('g', 1.6)}>
                       月球 1.6
@@ -905,6 +978,8 @@ const startChallenge = () => {
           </div>
         </div>
       </section>
+
+      <LearningNotebook params={p} runState={runState} challengeActive={challengeStarted} onPrepare={prepareExperiment} />
 
       {/* 任务验证选择题弹窗 */}
       <div

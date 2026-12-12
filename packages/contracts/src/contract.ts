@@ -7,9 +7,14 @@
 
 /* ───────────────────────── 基础标识 ───────────────────────── */
 
-export type ExperimentId = 'projectile' | 'spring' | 'double-slit';
+export type ExperimentId =
+  | 'projectile' | 'spring' | 'newton-motion'
+  | 'ohm-law' | 'series-parallel' | 'induction'
+  | 'sound-wave' | 'resonance' | 'doppler'
+  | 'double-slit' | 'reflection-refraction' | 'lens'
+  | 'heat-transfer' | 'specific-heat' | 'heat-engine';
 
-export type CharacterId = 'galileo' | 'hooke' | 'young';
+export type CharacterId = 'galileo' | 'hooke' | 'young' | 'newton' | 'faraday' | 'ohm' | 'rayleigh' | 'huygens' | 'joule' | 'carnot';
 
 /** 三档回答难度：通俗 / 正常 / 专业 */
 export type AnswerLevel = 'plain' | 'normal' | 'expert';

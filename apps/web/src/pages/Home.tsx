@@ -15,6 +15,8 @@ interface Props {
 type Mode = 'character' | 'subject';
 
 function SubjectIcon({ id }: { id: SubjectId }) {
+  if (id === 'acoustics') return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4" /></svg>;
+  if (id === 'thermodynamics') return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 14.5V5a3 3 0 0 1 6 0v9.5a5 5 0 1 1-6 0ZM12 8v10m6-12h3m-3 4h2" /><circle cx="12" cy="18" r="1" /></svg>;
   if (id === 'mechanics') {
     return (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -44,6 +46,7 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
   const [query, setQuery] = useState('');
   const [modalCharId, setModalCharId] = useState<CharacterId | null>(null);
   const [selectedSubject, setSelectedSubject] = useState<SubjectId | null>(null);
+  const [characterSubject, setCharacterSubject] = useState<SubjectId | null>(null);
   const [toast, setToast] = useState<{ text: string; actionLabel?: string; onAction?: () => void } | null>(null);
 
   const say = (text: string, actionLabel?: string, onAction?: () => void) => {
@@ -106,6 +109,8 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
     : null;
   const activeSubjectTheme = selectedSubject ? getSubjectTheme(selectedSubject) : null;
   const subjectExperiments = selectedSubject ? experimentsOfSubject(selectedSubject) : [];
+  const visibleCharacters = CHARACTER_LIST.filter((c) => !characterSubject || c.experiments.some((eid) => boot.experimentMap[eid].subject === characterSubject));
+  const subjectCharacters = CHARACTER_LIST.filter((c) => c.experiments.some((eid) => boot.experimentMap[eid].subject === selectedSubject));
 
   const modalChar = modalCharId ? boot.characters[modalCharId] : null;
   const modalTheme = modalCharId ? getCharacterTheme(modalCharId) : null;
@@ -120,6 +125,7 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
             setMode('character');
             setQuery('');
             setSelectedSubject(null);
+            setCharacterSubject(null);
             setModalCharId(null);
           }}
         >
@@ -286,8 +292,14 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
               )}
             </div>
           ) : mode === 'character' ? (
-            <div className="pw-physicist-stage pw-view-fade">
-              {CHARACTER_LIST.map((c) => {
+            <div className="pw-view-fade">
+              <div className="catalog-intro"><span className="catalog-kicker">MEET THE MINDS</span><h1>和发现规律的人，一起探索</h1><p>{CHARACTER_LIST.length} 位科学家，{boot.subjects.length} 个物理领域。从一个问题出发，找到你的探索伙伴。</p></div>
+              <div className="catalog-filters" role="group" aria-label="按领域筛选科学家">
+                <button aria-pressed={!characterSubject} onClick={() => setCharacterSubject(null)}>全部科学家 <span>{CHARACTER_LIST.length}</span></button>
+                {boot.subjects.map((subject) => <button key={subject.id} aria-pressed={characterSubject === subject.id} onClick={() => setCharacterSubject(subject.id)}>{subject.name}</button>)}
+              </div>
+              <div className="pw-physicist-stage scientist-catalog">
+              {visibleCharacters.map((c) => {
                 const theme = getCharacterTheme(c.id);
                 const expId = c.experiments[0];
                 if (!expId) return null;
@@ -301,6 +313,7 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                     onClick={() => setModalCharId(c.id)}
                   >
                     <div className="pw-quote-bubble" role="tooltip">
+                      {c.quoteSource.includes('非历史原话') && <span className="catalog-quote-label">导学提示 · 非历史引语</span>}
                       <span className="pw-quote-text">“{theme.hoverQuote}”</span>
                     </div>
                     <div className="pw-avatar-wrap">
@@ -323,9 +336,11 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                   </button>
                 );
               })}
+              </div>
             </div>
           ) : (
             <div className="pw-subject-stage pw-view-fade">
+              <div className="catalog-intro"><span className="catalog-kicker">FIVE WAYS TO EXPLORE</span><h1>电 · 力 · 声 · 光 · 热</h1><p>先认识概念，再动手验证。沿着五条主线，建立自己的物理知识地图。</p></div>
               <div className="pw-subject-grid">
                 {boot.subjects.map((s) => {
                   const sTheme = getSubjectTheme(s.id);
@@ -338,6 +353,8 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                       key={s.id}
                       className={`pw-subject-card ${active ? 'active' : ''}`}
                       style={style}
+                      aria-pressed={active}
+                      aria-controls="subject-detail"
                       onClick={() => setSelectedSubject(active ? null : s.id)}
                     >
                       <div
@@ -357,7 +374,7 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                         }
                       >
                         <span className="pw-status-dot-sm" />
-                        <span>{openCount > 0 ? `${openCount} 个实验可开始` : '后续开放'}</span>
+                        <span>{openCount > 0 ? `${openCount} 个可体验 · ${exps.length - openCount} 个规划中` : `${exps.length} 个实验规划中`}</span>
                       </span>
                     </button>
                   );
@@ -366,10 +383,10 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
 
               <div className="pw-subject-panel-slot">
                 {activeSubject && activeSubjectTheme && (
-                  <div className="pw-subject-panel">
+                  <section className="pw-subject-panel" id="subject-detail" aria-label={`${activeSubject.name}知识导览`}>
                     <div key={activeSubject.id} className="pw-panel-body-fade">
                       <div className="pw-subject-panel-head">
-                        <h3>{activeSubject.name} · 关联实验</h3>
+                        <h2>{activeSubject.name} · {activeSubject.question}</h2>
                         <button
                           className="pw-text-btn"
                           style={{ color: activeSubjectTheme.color }}
@@ -378,6 +395,12 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                           收起
                         </button>
                       </div>
+                      <p className="subject-learning-goal">{activeSubject.learningGoal}</p>
+                      <h3 className="catalog-section-title">先认识这几个概念</h3>
+                      <div className="subject-concepts">{activeSubject.concepts.map((concept, index) => <article key={concept.title}><span>{String(index + 1).padStart(2, '0')}</span><h4>{concept.title}</h4><p>{concept.description}</p></article>)}</div>
+                      <h3 className="catalog-section-title">和谁一起学</h3>
+                      <div className="subject-scientists">{subjectCharacters.map((c) => <button key={c.id} onClick={() => setModalCharId(c.id)}><img src={getCharacterTheme(c.id).portrait} alt="" /><span>{c.name}<small>{getCharacterTheme(c.id).domainShort}</small></span><span aria-hidden="true">↗</span></button>)}</div>
+                      <h3 className="catalog-section-title">实验路线</h3>
                       {subjectExperiments.length === 0 ? (
                         <p className="pw-row-sub" style={{ marginTop: 6 }}>
                           这个主题暂时还没有上线实验，先看看力学？{' '}
@@ -428,7 +451,7 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                                   }
                                   onClick={() => enterExperiment(e.id)}
                                 >
-                                  {e.available ? '进入实验' : '后续开放'}
+                                  {e.available ? '进入实验' : '规划中'}
                                 </button>
                               </div>
                             );
@@ -436,8 +459,9 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                         </div>
                       )}
                     </div>
-                  </div>
+                  </section>
                 )}
+                {!activeSubject && <div className="catalog-roadmap"><strong>从一个现象，到自己的发现</strong><ol><li><b>01</b> 认识概念</li><li><b>02</b> 动手实验</li><li><b>03</b> 对比归纳</li><li><b>04</b> 挑战验证</li></ol><p>选择上方模块查看知识导览、科学家和实验路线。目前平抛运动可体验，其余实验按路线逐步建设。</p></div>}
               </div>
             </div>
           )}
@@ -495,6 +519,7 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
                   />
                 </div>
                 <h2 className="pw-modal-char-name">{modalChar.name}</h2>
+                <p className="scientist-name-en">{modalChar.nameEn}</p>
                 <button
                   className="pw-chat-cta-btn"
                   onClick={() => {
@@ -510,6 +535,8 @@ export default function Home({ boot, onEnterLab, onEnterChat, onEnterDiscuss }: 
               </div>
 
               <div className="pw-char-modal-right">
+                <p className="scientist-expertise">{modalChar.expertise}</p>
+                <details className="scientist-boundary"><summary>认识这位科学家的知识边界</summary><p>{modalChar.boundaryNote}</p></details>
                 <p className="pw-modal-section-title">选择实验</p>
                 <div className="pw-modal-exp-list">
                   {modalChar.experiments.map((eid) => {

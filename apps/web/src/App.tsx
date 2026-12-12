@@ -5,6 +5,8 @@ import Home from './pages/Home';
 import Lab from './pages/Lab';
 import ChatOnly from './pages/ChatOnly';
 import Discuss from './pages/Discuss';
+import { isIdList, useLocalRecord } from './learning/progress';
+import { PROJECTILE_TASKS } from '@pw/contracts';
 
 export type View =
   | { kind: 'home' }
@@ -16,8 +18,9 @@ export default function App() {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'home' });
-  /** 任务完成状态。首版放内存，后面换成后端进度接口（PRD 4.2 任务进度由后端判题更新） */
-  const [doneTaskIds, setDoneTaskIds] = useState<string[]>([]);
+  // 只缓存后端判题通过的任务；这是此浏览器的学习记录，不是账号云同步。
+  const [storedTaskIds, setDoneTaskIds, progressSaved] = useLocalRecord<string[]>('pw:tasks:v1', [], isIdList);
+  const doneTaskIds = storedTaskIds.filter((id) => PROJECTILE_TASKS.some((task) => task.id === id));
 
   useEffect(() => {
     getBootstrap()
@@ -34,7 +37,7 @@ export default function App() {
       <div className="boot-state">
         <h1>连不上后端</h1>
         <p>{error}</p>
-        <p className="muted">先确认 `pnpm dev:server` 已经起来了（默认 http://localhost:8787）。</p>
+        <p className="muted">暂时无法连接服务，请稍后刷新重试。</p>
       </div>
     );
   }
@@ -56,6 +59,7 @@ export default function App() {
         characterId={view.characterId}
         doneTaskIds={doneTaskIds}
         onMarkDone={markDone}
+        progressSaved={progressSaved}
         onBack={() => setView({ kind: 'home' })}
       />
     );

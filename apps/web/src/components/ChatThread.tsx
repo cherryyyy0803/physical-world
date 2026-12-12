@@ -8,6 +8,7 @@ import type {
 } from '@pw/contracts';
 import { parseCommandRequest, streamChatRequest } from '../api';
 import { getCharacterTheme } from '../theme';
+import { createRequestId } from '../api/request-id';
 
 export interface ChatItem {
   role: 'user' | 'assistant';
@@ -112,7 +113,7 @@ function ChatThread({
           experimentId: snapshot.experimentId,
           text,
           snapshot,
-          requestId: crypto.randomUUID(),
+          requestId: createRequestId(),
           history: commandHistory,
         });
 
@@ -221,10 +222,10 @@ function ChatThread({
       const res = await parseCommandRequest({
         experimentId: snapshot.experimentId,
         text: pending.text,
-          snapshot,
-          requestId: crypto.randomUUID(),
-          confirmed: true,
-          history: pending.history,
+        snapshot,
+        requestId: createRequestId(),
+        confirmed: true,
+        history: pending.history,
       });
       if (res.ok && res.ops.length > 0) {
         onOps?.(res.ops, res.reply);

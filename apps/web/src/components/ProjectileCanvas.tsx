@@ -15,6 +15,7 @@ interface Props {
   onDragHeight?: (nextH: number) => void;
   minH?: number;
   maxH?: number;
+  challengeTarget?: { min: number; max: number };
 }
 
 interface Particle {
@@ -73,7 +74,7 @@ export default function ProjectileCanvas(props: Props) {
     if (!canvas || !wrap) return;
 
     const getMetrics = () => {
-      const { v0, h, g } = propsRef.current;
+      const { v0, h, g, challengeTarget } = propsRef.current;
       const w = wrap.clientWidth;
       const ch = wrap.clientHeight;
       const padL = 86;
@@ -85,7 +86,7 @@ export default function ProjectileCanvas(props: Props) {
       const params = { v0, h, g };
       const T = flightTime(params);
       const L = v0 * T;
-      const maxX = Math.max(60, Math.ceil((L * 1.18) / 10) * 10);
+      const maxX = Math.max(60, Math.ceil((Math.max(L, challengeTarget?.max ?? 0) * 1.18) / 10) * 10);
       const maxY = Math.max(74, Math.ceil((h * 1.12) / 10) * 10);
       return {
         w,
@@ -229,6 +230,7 @@ export default function ProjectileCanvas(props: Props) {
           ghostPoints,
           showGhost = true,
           hideAssist = false,
+          challengeTarget,
         } = propsRef.current;
         const m = getMetrics();
         const { w, ch, padL, groundY, maxX, toX, toY, L } = m;
@@ -318,6 +320,26 @@ export default function ProjectileCanvas(props: Props) {
         ctx.font = 'bold 11px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(`h=${Math.round(h)}m`, 44, (flightY + groundY) / 2 + 4);
+
+        // 挑战目标由题目给出，与实际落点独立；隐藏辅助轨迹时仍显示目标。
+        if (challengeTarget) {
+          const targetLeft = toX(challengeTarget.min);
+          const targetRight = toX(challengeTarget.max);
+          const center = (targetLeft + targetRight) / 2;
+          ctx.save();
+          ctx.fillStyle = 'rgba(250, 195, 77, 0.5)';
+          ctx.fillRect(targetLeft, groundY - 14, Math.max(2, targetRight - targetLeft), 25);
+          ctx.strokeStyle = '#805208';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(center, groundY - 44); ctx.lineTo(center, groundY); ctx.stroke();
+          ctx.fillStyle = '#ffd36a';
+          ctx.beginPath(); ctx.moveTo(center, groundY - 44); ctx.lineTo(center + 16, groundY - 36); ctx.lineTo(center, groundY - 28); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          ctx.fillRect(center - 70, groundY + 29, 140, 21);
+          ctx.fillStyle = '#684c1e'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(`目标 ${challengeTarget.min}–${challengeTarget.max} m`, center, groundY + 44);
+          ctx.restore();
+        }
 
         // 4. 地面预判着陆靶环
         if (!hideAssist) {

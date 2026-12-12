@@ -44,6 +44,7 @@ export default function ChatOnly({
 
         <div className="chat1v1-who">
           <div className="chat1v1-name">{character.name}</div>
+          {!boot.llmEnabled && <span className="chat-demo-badge">演示对话 · 预设导览</span>}
           <div className="chat1v1-mood">
             <span className="online-dot" />
             <span>{theme.mood}</span>
@@ -59,6 +60,7 @@ export default function ChatOnly({
                 className={`mini-char-switch ${c.id === characterId ? 'active' : ''}`}
                 onClick={() => onSwitchCharacter(c.id)}
                 title={c.name}
+                aria-label={`切换到${c.name}`}
               >
                 <img src={t.portrait} alt={c.name} />
               </button>

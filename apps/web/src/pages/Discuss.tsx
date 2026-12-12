@@ -56,7 +56,7 @@ export default function Discuss({ boot, doneTaskIds, onBack }: Props) {
   };
 
   const toggleSeat = (id: CharacterId) => {
-    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < 3 ? [...prev, id] : prev));
   };
 
   /**
@@ -225,7 +225,7 @@ export default function Discuss({ boot, doneTaskIds, onBack }: Props) {
         <div className="discuss-setup">
           <div className="discuss-setup-head">
             <h2>邀请 2–3 位物理学家入座</h2>
-            <p>选好嘉宾后抛出一个话题，听听不同时代的思想碰撞</p>
+            <p>从10位科学家中选2–3位；满席后先取消一位，再邀请新嘉宾。</p>
           </div>
 
           <div className="seat-grid">
@@ -238,6 +238,8 @@ export default function Discuss({ boot, doneTaskIds, onBack }: Props) {
                   className={`seat-card ${isPicked ? 'picked' : ''}`}
                   style={{ '--seat-accent': t.accent, '--seat-soft': t.soft } as CSSProperties}
                   onClick={() => toggleSeat(c.id)}
+                  aria-pressed={isPicked}
+                  disabled={!isPicked && picked.length >= 3}
                 >
                   <span className="seat-check">{isPicked ? '✓' : ''}</span>
                   <img className="seat-avatar" src={t.portrait} alt={c.name} />

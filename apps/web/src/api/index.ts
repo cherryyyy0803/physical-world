@@ -55,6 +55,8 @@ export const generateChallenge = (doneChallengeIds: string[] = [], currentChalle
     body: JSON.stringify({ doneChallengeIds, currentChallengeId }),
   });
 
+export const getChallengeCatalog = () => json<ChallengeSpec[]>('/challenge/catalog');
+
 export const verifyChallengeRequest = (challenge: ChallengeSpec, params: Record<string, number>) =>
   json<ChallengeVerifyResponse>('/challenge/verify', {
     method: 'POST',
