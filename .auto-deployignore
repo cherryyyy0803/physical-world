@@ -1,0 +1,8 @@
+.git
+.auto-deploy
+.codeartsdoer
+node_modules
+dist
+coverage
+*.private
+*.log
